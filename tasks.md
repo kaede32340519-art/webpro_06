@@ -16,7 +16,7 @@
   - [x] ページ遷移図の作成 :writing_hand:
   - [x] ページ構造の決定
   - [x] ドキュメントの構成の検討 :thinking:
-  - [ ] 開発者用仕様書（仮）spec.md の作成 :writing_hand:
+  - [x] 開発者用仕様書（仮）spec.md の作成 :writing_hand:
   - [x] 概要 :writing_hand:
   - [x] HTTPメソッドとリソース名一覧 :writing_hand:
   - [x] データ構造 :writing_hand:
