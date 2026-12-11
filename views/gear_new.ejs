@@ -8,8 +8,9 @@
 <body>
   <%- include('sp_menu') %>
   <h2>ギアの新規登録</h2>
+  <%- include('sp_errors') %>
   <form action="/gear" method="POST">
-    <%- include('gear_form', { data: {} }) %>
+    <%- include('gear_form') %>
     <input type="submit" value="登録">
   </form>
   <a href="/gear">ギア一覧に戻る</a>

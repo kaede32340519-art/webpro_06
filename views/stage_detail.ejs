@@ -16,8 +16,13 @@
     <tr><td>スプラトゥーン3への追加時期</td><td><%= data.added %></td></tr>
     <tr><td>特徴</td><td><%= data.feature %></td></tr>
   </table>
+  <p>
+    <% if( prev >= 0 ) { %><a href="/stage/<%= prev %>">← 前へ</a><% } %>
+    <% if( next >= 0 ) { %><a href="/stage/<%= next %>">次へ →</a><% } %>
+  </p>
   <a href="/stage/edit/<%= id %>">編集</a>
-  <a href="/stage/delete/<%= id %>" onclick="return confirm('<%= data.name %>を削除しますか？');">削除</a>
+  <%# 名前に ' などが入っていても壊れないよう，JSON.stringify で文字列にする %>
+  <a href="/stage/delete/<%= id %>" onclick="return confirm(<%= JSON.stringify( data.name + 'を削除しますか？' ) %>);">削除</a>
   <a href="/stage">ステージ一覧に戻る</a>
 </body>
 </html>

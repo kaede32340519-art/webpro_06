@@ -29,16 +29,19 @@
 |---|---|---|---|
 | GET | `/XXX` | 一覧表示 | 一覧ページ |
 | GET | `/XXX?sort=項目名` | 並べ替えた一覧表示 | 一覧ページ |
+| GET | `/XXX?絞り込み項目=値` | 絞り込んだ一覧表示（`sort` と一緒に使える） | 一覧ページ |
 | GET | `/XXX/create` | 新規登録フォーム | 入力フォーム |
-| POST | `/XXX` | 新規登録 | 一覧へリダイレクト |
+| POST | `/XXX` | 新規登録 | 一覧へリダイレクト（入力エラーなら400でフォームを再表示） |
 | GET | `/XXX/:number` | 詳細表示 | 詳細ページ |
 | GET | `/XXX/edit/:number` | 編集フォーム | 今の値が入った入力フォーム |
-| POST | `/XXX/update/:number` | 更新 | その詳細へリダイレクト |
+| POST | `/XXX/update/:number` | 更新 | その詳細へリダイレクト（入力エラーなら400でフォームを再表示） |
 | GET | `/XXX/delete/:number` | 削除 | 一覧へリダイレクト |
 
 - データを変える処理（新規登録・更新）はPOSTで受け取る．受け取ったあとはリダイレクトし，再読み込みで二重登録されないようにする．
 - `:number` が数字でない，または配列の範囲外のときは，ステータスコード404でエラーページ（`sp_error.ejs`）を表示する．
 - 新しいIDは「今あるIDの最大値 + 1」とする（削除後に登録してもIDが重ならない）．
+- 新規登録・更新の値はサーバ側でもチェックする（空欄・文字数・選択肢にない値）．エラーがあれば，入力した内容とエラーメッセージを付けてフォームを表示し直し，配列は変えない．
+- 詳細ページには，配列で前後のデータへの「前へ」「次へ」リンクを表示する．
 
 ### ページ遷移
 
@@ -46,14 +49,17 @@
 stateDiagram-v2
     [*] --> トップページ
     トップページ --> 一覧表示: システム名のリンク
-    一覧表示 --> 一覧表示: 並べ替えのリンク
+    一覧表示 --> 一覧表示: 並べ替えのリンク・絞り込み
     一覧表示 --> 詳細表示: 名前のリンク
     一覧表示 --> 新規登録フォーム: 追加ボタン
     新規登録フォーム --> 新規登録処理: 登録ボタン
     新規登録処理 --> 一覧表示: リダイレクト
+    新規登録処理 --> 新規登録フォーム: 入力エラー
     詳細表示 --> 編集フォーム: 編集ボタン
     編集フォーム --> 更新処理: 更新ボタン
     更新処理 --> 詳細表示: リダイレクト
+    更新処理 --> 編集フォーム: 入力エラー
+    詳細表示 --> 詳細表示: 前へ・次へ
     詳細表示 --> 削除処理: 削除ボタン（確認後）
     削除処理 --> 一覧表示: リダイレクト
 ```
@@ -65,9 +71,14 @@ stateDiagram-v2
 | `checkNumber(number, data)` | `:number` が配列の番号として正しければその数値を，正しくなければ -1 を返す |
 | `notFound(res, back, title)` | 404のエラーページを表示する |
 | `newId(data)` | IDの最大値 + 1 を返す |
+| `checkSort(sort, sortTable)` | 並べ替えの項目が正しければ返し，正しくなければ `""`（ID順）を返す．`hasOwnProperty` で調べる |
+| `checkFilter(value, options)` | 絞り込みの値が選択肢にあれば返し，なければ `""`（すべて）を返す |
 | `sortList(data, key, order)` | 元の配列の番号（`index`）を付けてから並べ替えた配列を返す．一覧のリンクには `index` を使う |
+| `neighbors(number, data)` | 前後のデータの番号 `prev`，`next` を返す（ないときは -1） |
+| `validate(body, rules)` | ルールの配列に従って入力をチェックし，`data`（前後の空白を取った値）と `errors`（メッセージの配列）を返す |
 
 並べ替えの順番は，選択肢の配列（`order`）があればその順，なければ五十音順，同じ値ならID順とする．
+絞り込みは，並べ替えたあとの配列を `filter` で絞る．
 
 ## ブキ参照システム
 
@@ -87,8 +98,9 @@ stateDiagram-v2
 
 - `GET /weapon`：全ブキを一覧表示する（`weapon.ejs`）．
 - `GET /weapon?sort=type|sub|special`：武器種・サブ・スペシャルで並べ替える．順番はそれぞれ `WEAPON_TYPES`・`SUBS`・`SPECIALS` の順．
+- `GET /weapon?type=武器種`：武器種で絞り込む．
 - `GET /weapon/create`：新規登録フォームを表示する（`weapon_new.ejs`）．武器種・サブ・スペシャルはプルダウンで選ぶ．
-- `POST /weapon`：`name`，`type`，`sub`，`special` を受け取り，配列に追加する．
+- `POST /weapon`：`name`，`type`，`sub`，`special` を受け取り，`WEAPON_RULES` でチェックしてから配列に追加する（名前は必須・30文字以内，ほかは選択肢から）．
 - `GET /weapon/:number`：1件の詳細を表示する（`weapon_detail.ejs`）．
 - `GET /weapon/edit/:number`：今の値を入れた編集フォームを表示する（`weapon_edit.ejs`）．
 - `POST /weapon/update/:number`：受け取った値で上書きする．
@@ -113,7 +125,8 @@ stateDiagram-v2
 - `GET /gear`：全ギアを一覧表示する（`gear.ejs`）．
 - `GET /gear?sort=brand`：ブランドの五十音順で並べ替える．
 - `GET /gear?sort=main`：ギアの効果で並べ替える．漢字を含むため五十音順ではなく，ゲーム内の順番（`ABILITIES`）で並べる．
-- `GET /gear/create`，`POST /gear`：新規登録．パラメータは `name`，`part`，`brand`，`main`．
+- `GET /gear?part=部位`：部位で絞り込む．
+- `GET /gear/create`，`POST /gear`：新規登録．パラメータは `name`，`part`，`brand`，`main`．`GEAR_RULES` でチェックする．
 - `GET /gear/:number`：詳細表示（`gear_detail.ejs`）．
 - `GET /gear/edit/:number`，`POST /gear/update/:number`：編集と更新．
 - `GET /gear/delete/:number`：削除．
@@ -134,14 +147,16 @@ stateDiagram-v2
 
 ### リソースごとの機能
 
-- `GET /stage`：全ステージをID順に一覧表示する（`stage.ejs`）．並べ替えはない．
-- `GET /stage/create`，`POST /stage`：新規登録．パラメータは `name`，`origin`，`added`，`feature`．
+- `GET /stage`：全ステージをID順に一覧表示する（`stage.ejs`）．
+- `GET /stage?sort=origin`：初登場作品（`ORIGINS` の順）で並べ替える．
+- `GET /stage?origin=作品名`：初登場作品で絞り込む．
+- `GET /stage/create`，`POST /stage`：新規登録．パラメータは `name`，`origin`，`added`，`feature`．`STAGE_RULES` でチェックする（追加時期も必須）．
 - `GET /stage/:number`：詳細表示（`stage_detail.ejs`）．
 - `GET /stage/edit/:number`，`POST /stage/update/:number`：編集と更新．
 - `GET /stage/delete/:number`：削除．
 
 ## 今後検討すること
 
-- 削除をGETで行っているので，POSTに変えるかどうか
-- ステージ参照システムにも並べ替え（初登場作品・追加時期）を付けるかどうか
-- 入力が空のまま登録されたときの扱い
+- 削除をGETで行っているので，POSTに変えるかどうか（今は授業の keiyo2 に合わせてGETのまま）
+- ~~ステージ参照システムにも並べ替えを付けるかどうか~~ → 初登場作品で並べ替えられるようにした
+- ~~入力が空のまま登録されたときの扱い~~ → サーバ側の入力チェックを追加した

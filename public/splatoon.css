@@ -3,3 +3,4 @@ table { border-collapse: collapse; margin: 0.5em 0; }
 th, td { border: 1px solid #999; padding: 4px 10px; }
 th { background: #e8f0ff; }
 a.now { font-weight: bold; }
+ul.error { color: #c00; border: 1px solid #c00; background: #fff0f0; padding: 0.5em 2em; }

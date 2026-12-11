@@ -8,17 +8,30 @@
 <body>
   <%- include('sp_menu') %>
   <h2>ギア一覧</h2>
+  <%# 絞り込み中は，並べ替えのリンクにも絞り込みの条件を付ける %>
+  <% const fq = part ? "&part=" + encodeURIComponent( part ) : ""; %>
+  <form action="/gear" method="GET">
+    部位で絞り込み：
+    <select name="part">
+      <option value="">すべて</option>
+      <% for( let o of parts ) { %><option <%= o==part ? 'selected' : '' %>><%= o %></option><% } %>
+    </select>
+    <input type="hidden" name="sort" value="<%= sort %>">
+    <input type="submit" value="絞り込み">
+  </form>
   <p>
     並べ替え：
-    <a href="/gear" class="<%= sort=='' ? 'now' : '' %>">ID順</a> |
-    <a href="/gear?sort=brand" class="<%= sort=='brand' ? 'now' : '' %>">ブランド</a> |
-    <a href="/gear?sort=main" class="<%= sort=='main' ? 'now' : '' %>">ギアの効果</a>
+    <a href="/gear?sort=<%= fq %>" class="<%= sort=='' ? 'now' : '' %>">ID順</a> |
+    <a href="/gear?sort=brand<%= fq %>" class="<%= sort=='brand' ? 'now' : '' %>">ブランド</a> |
+    <a href="/gear?sort=main<%= fq %>" class="<%= sort=='main' ? 'now' : '' %>">ギアの効果</a>
   </p>
   <table>
     <tr>
-      <th>ID</th><th>ギア名</th><th>部位</th>
-      <th><a href="/gear?sort=brand">ブランド</a></th>
-      <th><a href="/gear?sort=main">ギアの効果（メインギアパワー）</a></th>
+      <th>ID</th>
+      <th>ギア名</th>
+      <th>部位</th>
+      <th><a href="/gear?sort=brand<%= fq %>">ブランド</a></th>
+      <th><a href="/gear?sort=main<%= fq %>">ギアの効果（メインギアパワー）</a></th>
     </tr>
     <% for( let item of list ) { %>
       <tr>
@@ -30,7 +43,8 @@
       </tr>
     <% } %>
   </table>
-  <p>全<%= list.length %>件</p>
+  <% if( list.length == 0 ) { %><p>条件に合うギアはありません</p><% } %>
+  <p>全<%= total %>件<% if( part ) { %>中 <%= list.length %>件を表示（部位：<%= part %>）<% } %></p>
   <a href="/gear/create">追加</a>
 </body>
 </html>

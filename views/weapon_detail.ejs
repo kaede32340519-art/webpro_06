@@ -16,8 +16,13 @@
     <tr><td>サブウェポン</td><td><%= data.sub %></td></tr>
     <tr><td>スペシャルウェポン</td><td><%= data.special %></td></tr>
   </table>
+  <p>
+    <% if( prev >= 0 ) { %><a href="/weapon/<%= prev %>">← 前へ</a><% } %>
+    <% if( next >= 0 ) { %><a href="/weapon/<%= next %>">次へ →</a><% } %>
+  </p>
   <a href="/weapon/edit/<%= id %>">編集</a>
-  <a href="/weapon/delete/<%= id %>" onclick="return confirm('<%= data.name %>を削除しますか？');">削除</a>
+  <%# 名前に ' などが入っていても壊れないよう，JSON.stringify で文字列にする %>
+  <a href="/weapon/delete/<%= id %>" onclick="return confirm(<%= JSON.stringify( data.name + 'を削除しますか？' ) %>);">削除</a>
   <a href="/weapon">ブキ一覧に戻る</a>
 </body>
 </html>

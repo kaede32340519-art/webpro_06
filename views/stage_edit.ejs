@@ -2,12 +2,13 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <title><%= data.name %>の編集</title>
+  <title><%= name %>の編集</title>
   <link rel="stylesheet" href="/public/splatoon.css">
 </head>
 <body>
   <%- include('sp_menu') %>
-  <h2><%= data.name %>の編集</h2>
+  <h2><%= name %>の編集</h2>
+  <%- include('sp_errors') %>
   <form action="/stage/update/<%= id %>" method="POST">
     <%- include('stage_form') %>
     <input type="submit" value="更新">

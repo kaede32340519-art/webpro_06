@@ -8,19 +8,31 @@
 <body>
   <%- include('sp_menu') %>
   <h2>ブキ一覧</h2>
+  <%# 絞り込み中は，並べ替えのリンクにも絞り込みの条件を付ける %>
+  <% const fq = type ? "&type=" + encodeURIComponent( type ) : ""; %>
+  <form action="/weapon" method="GET">
+    武器種で絞り込み：
+    <select name="type">
+      <option value="">すべて</option>
+      <% for( let o of types ) { %><option <%= o==type ? 'selected' : '' %>><%= o %></option><% } %>
+    </select>
+    <input type="hidden" name="sort" value="<%= sort %>">
+    <input type="submit" value="絞り込み">
+  </form>
   <p>
     並べ替え：
-    <a href="/weapon" class="<%= sort=='' ? 'now' : '' %>">ID順</a> |
-    <a href="/weapon?sort=type" class="<%= sort=='type' ? 'now' : '' %>">武器種</a> |
-    <a href="/weapon?sort=sub" class="<%= sort=='sub' ? 'now' : '' %>">サブ</a> |
-    <a href="/weapon?sort=special" class="<%= sort=='special' ? 'now' : '' %>">スペシャル</a>
+    <a href="/weapon?sort=<%= fq %>" class="<%= sort=='' ? 'now' : '' %>">ID順</a> |
+    <a href="/weapon?sort=type<%= fq %>" class="<%= sort=='type' ? 'now' : '' %>">武器種</a> |
+    <a href="/weapon?sort=sub<%= fq %>" class="<%= sort=='sub' ? 'now' : '' %>">サブ</a> |
+    <a href="/weapon?sort=special<%= fq %>" class="<%= sort=='special' ? 'now' : '' %>">スペシャル</a>
   </p>
   <table>
     <tr>
-      <th>ID</th><th>ブキ名</th>
-      <th><a href="/weapon?sort=type">武器種</a></th>
-      <th><a href="/weapon?sort=sub">サブ</a></th>
-      <th><a href="/weapon?sort=special">スペシャル</a></th>
+      <th>ID</th>
+      <th>ブキ名</th>
+      <th><a href="/weapon?sort=type<%= fq %>">武器種</a></th>
+      <th><a href="/weapon?sort=sub<%= fq %>">サブ</a></th>
+      <th><a href="/weapon?sort=special<%= fq %>">スペシャル</a></th>
     </tr>
     <% for( let item of list ) { %>
       <tr>
@@ -32,7 +44,8 @@
       </tr>
     <% } %>
   </table>
-  <p>全<%= list.length %>件</p>
+  <% if( list.length == 0 ) { %><p>条件に合うブキはありません</p><% } %>
+  <p>全<%= total %>件<% if( type ) { %>中 <%= list.length %>件を表示（武器種：<%= type %>）<% } %></p>
   <a href="/weapon/create">追加</a>
 </body>
 </html>

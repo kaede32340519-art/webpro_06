@@ -16,8 +16,13 @@
     <tr><td>ブランド</td><td><%= data.brand %></td></tr>
     <tr><td>ギアの効果（メインギアパワー）</td><td><%= data.main %></td></tr>
   </table>
+  <p>
+    <% if( prev >= 0 ) { %><a href="/gear/<%= prev %>">← 前へ</a><% } %>
+    <% if( next >= 0 ) { %><a href="/gear/<%= next %>">次へ →</a><% } %>
+  </p>
   <a href="/gear/edit/<%= id %>">編集</a>
-  <a href="/gear/delete/<%= id %>" onclick="return confirm('<%= data.name %>を削除しますか？');">削除</a>
+  <%# 名前に ' などが入っていても壊れないよう，JSON.stringify で文字列にする %>
+  <a href="/gear/delete/<%= id %>" onclick="return confirm(<%= JSON.stringify( data.name + 'を削除しますか？' ) %>);">削除</a>
   <a href="/gear">ギア一覧に戻る</a>
 </body>
 </html>

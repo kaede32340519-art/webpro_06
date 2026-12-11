@@ -1,0 +1,6 @@
+<%# 入力エラーの表示（新規登録・編集で共通） %>
+<% if( errors.length > 0 ) { %>
+  <ul class="error">
+    <% for( let e of errors ) { %><li><%= e %></li><% } %>
+  </ul>
+<% } %>

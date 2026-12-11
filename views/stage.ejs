@@ -8,8 +8,29 @@
 <body>
   <%- include('sp_menu') %>
   <h2>ステージ一覧</h2>
+  <%# 絞り込み中は，並べ替えのリンクにも絞り込みの条件を付ける %>
+  <% const fq = origin ? "&origin=" + encodeURIComponent( origin ) : ""; %>
+  <form action="/stage" method="GET">
+    初登場作品で絞り込み：
+    <select name="origin">
+      <option value="">すべて</option>
+      <% for( let o of origins ) { %><option <%= o==origin ? 'selected' : '' %>><%= o %></option><% } %>
+    </select>
+    <input type="hidden" name="sort" value="<%= sort %>">
+    <input type="submit" value="絞り込み">
+  </form>
+  <p>
+    並べ替え：
+    <a href="/stage?sort=<%= fq %>" class="<%= sort=='' ? 'now' : '' %>">ID順</a> |
+    <a href="/stage?sort=origin<%= fq %>" class="<%= sort=='origin' ? 'now' : '' %>">初登場作品</a>
+  </p>
   <table>
-    <tr><th>ID</th><th>ステージ名</th><th>初登場作品</th><th>追加時期</th></tr>
+    <tr>
+      <th>ID</th>
+      <th>ステージ名</th>
+      <th><a href="/stage?sort=origin<%= fq %>">初登場作品</a></th>
+      <th>追加時期</th>
+    </tr>
     <% for( let item of list ) { %>
       <tr>
         <td><%= item.row.id %></td>
@@ -19,7 +40,8 @@
       </tr>
     <% } %>
   </table>
-  <p>全<%= list.length %>件</p>
+  <% if( list.length == 0 ) { %><p>条件に合うステージはありません</p><% } %>
+  <p>全<%= total %>件<% if( origin ) { %>中 <%= list.length %>件を表示（初登場作品：<%= origin %>）<% } %></p>
   <a href="/stage/create">追加</a>
 </body>
 </html>

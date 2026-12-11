@@ -132,6 +132,20 @@ function newId( data ) {
   return max + 1;
 }
 
+// 並べ替えの項目（?sort=）が正しいか調べる．正しくなければ ""（ID順）を返す
+// ※ "constructor" などは in で調べると true になってしまうため hasOwnProperty で調べる
+function checkSort( sort, sortTable ) {
+  if( typeof sort != "string" ) return "";
+  if( !Object.prototype.hasOwnProperty.call( sortTable, sort ) ) return "";
+  return sort;
+}
+
+// 絞り込みの値が選択肢にあるか調べる．なければ ""（すべて表示）を返す
+function checkFilter( value, options ) {
+  if( options.includes( value ) ) return value;
+  return "";
+}
+
 // 一覧の並べ替え
 // 並べ替えても詳細ページのリンク先がずれないよう，元の配列の番号（index）を付けてから並べる
 // order に選択肢の配列を渡すとその順番で，渡さなければ五十音順（localeCompare）で並べる
@@ -159,6 +173,36 @@ function sortList( data, key, order ) {
   return list;
 }
 
+// 詳細ページの「前へ」「次へ」の番号（配列の順番）．なければ -1
+function neighbors( number, data ) {
+  return {
+    prev: number > 0 ? number - 1 : -1,
+    next: number < data.length - 1 ? number + 1 : -1,
+  };
+}
+
+// 入力チェック（サーバ側）
+// rules の項目ごとに，空でないか・長すぎないか・選択肢にあるかを調べる
+// 戻り値の data は前後の空白を取り除いた入力値，errors はエラーメッセージの配列
+function validate( body, rules ) {
+  let data = {};
+  let errors = [];
+  for( let rule of rules ) {
+    let value = body[ rule.key ];
+    if( typeof value != "string" ) value = "";
+    value = value.trim();
+    data[ rule.key ] = value;
+    if( rule.options ) {
+      if( !rule.options.includes( value ) ) errors.push( rule.label + "は一覧から選んでください" );
+    } else if( rule.required && value == "" ) {
+      errors.push( rule.label + "を入力してください" );
+    } else if( value.length > rule.max ) {
+      errors.push( rule.label + "は" + rule.max + "文字以内で入力してください" );
+    }
+  }
+  return { data: data, errors: errors };
+}
+
 // トップページ
 app.get("/", (req, res) => {
   res.render('sp_top', { weapon: weapon.length, gear: gear.length, stage: stage.length });
@@ -169,25 +213,36 @@ app.get("/", (req, res) => {
 // ============================================================
 // 並べ替えに使える項目と，その並び順
 const WEAPON_SORT = { type: WEAPON_TYPES, sub: SUBS, special: SPECIALS };
+// 入力チェックのルール
+const WEAPON_RULES = [
+  { key: "name",    label: "ブキ名",             required: true, max: 30 },
+  { key: "type",    label: "武器種",             options: WEAPON_TYPES },
+  { key: "sub",     label: "サブウェポン",       options: SUBS },
+  { key: "special", label: "スペシャルウェポン", options: SPECIALS },
+];
+// フォームのプルダウンに使う選択肢
+const WEAPON_OPTIONS = { types: WEAPON_TYPES, subs: SUBS, specials: SPECIALS };
 
-// 一覧（?sort=type / sub / special で並べ替え）
+// 一覧（?sort=type / sub / special で並べ替え，?type=武器種 で絞り込み）
 app.get("/weapon", (req, res) => {
-  let sort = req.query.sort;
-  if( !( sort in WEAPON_SORT ) ) sort = "";
-  const list = sortList( weapon, sort, WEAPON_SORT[sort] );
-  res.render('weapon', { list: list, sort: sort });
+  const sort = checkSort( req.query.sort, WEAPON_SORT );
+  const type = checkFilter( req.query.type, WEAPON_TYPES );
+  let list = sortList( weapon, sort, WEAPON_SORT[sort] );
+  if( type != "" ) list = list.filter( (item) => item.row.type == type );
+  res.render('weapon', { list: list, sort: sort, type: type, types: WEAPON_TYPES, total: weapon.length });
 });
 
 // Create（新規登録フォーム）
+// ※ /weapon/:number より先に書く（逆だと "create" が :number として扱われる）
 app.get("/weapon/create", (req, res) => {
-  res.render('weapon_new', { types: WEAPON_TYPES, subs: SUBS, specials: SPECIALS });
+  res.render('weapon_new', { data: {}, errors: [], ...WEAPON_OPTIONS });
 });
 
 // Read（詳細）
 app.get("/weapon/:number", (req, res) => {
   const number = checkNumber( req.params.number, weapon );
   if( number < 0 ) return notFound( res, "/weapon", "ブキ" );
-  res.render('weapon_detail', { id: number, data: weapon[ number ] });
+  res.render('weapon_detail', { id: number, data: weapon[ number ], ...neighbors( number, weapon ) });
 });
 
 // Delete（削除）
@@ -200,12 +255,17 @@ app.get("/weapon/delete/:number", (req, res) => {
 
 // Create（新規登録の処理）
 app.post("/weapon", (req, res) => {
+  const check = validate( req.body, WEAPON_RULES );
+  if( check.errors.length > 0 ) {
+    // 入力に問題があれば，入力した内容を残したままフォームを表示し直す
+    return res.status(400).render('weapon_new', { data: check.data, errors: check.errors, ...WEAPON_OPTIONS });
+  }
   weapon.push( {
     id: newId( weapon ),
-    name: req.body.name,
-    type: req.body.type,
-    sub: req.body.sub,
-    special: req.body.special,
+    name: check.data.name,
+    type: check.data.type,
+    sub: check.data.sub,
+    special: check.data.special,
   } );
   res.redirect('/weapon');
 });
@@ -214,18 +274,23 @@ app.post("/weapon", (req, res) => {
 app.get("/weapon/edit/:number", (req, res) => {
   const number = checkNumber( req.params.number, weapon );
   if( number < 0 ) return notFound( res, "/weapon", "ブキ" );
-  res.render('weapon_edit', { id: number, data: weapon[ number ],
-    types: WEAPON_TYPES, subs: SUBS, specials: SPECIALS });
+  res.render('weapon_edit', { id: number, name: weapon[ number ].name, data: weapon[ number ],
+    errors: [], ...WEAPON_OPTIONS });
 });
 
 // Update（更新の処理）
 app.post("/weapon/update/:number", (req, res) => {
   const number = checkNumber( req.params.number, weapon );
   if( number < 0 ) return notFound( res, "/weapon", "ブキ" );
-  weapon[ number ].name = req.body.name;
-  weapon[ number ].type = req.body.type;
-  weapon[ number ].sub = req.body.sub;
-  weapon[ number ].special = req.body.special;
+  const check = validate( req.body, WEAPON_RULES );
+  if( check.errors.length > 0 ) {
+    return res.status(400).render('weapon_edit', { id: number, name: weapon[ number ].name, data: check.data,
+      errors: check.errors, ...WEAPON_OPTIONS });
+  }
+  weapon[ number ].name = check.data.name;
+  weapon[ number ].type = check.data.type;
+  weapon[ number ].sub = check.data.sub;
+  weapon[ number ].special = check.data.special;
   res.redirect('/weapon/' + number);
 });
 
@@ -233,25 +298,33 @@ app.post("/weapon/update/:number", (req, res) => {
 // 2. ギア参照システム
 // ============================================================
 const GEAR_SORT = { brand: null, main: ABILITIES };
+const GEAR_RULES = [
+  { key: "name",  label: "ギア名",                         required: true, max: 30 },
+  { key: "part",  label: "部位",                           options: GEAR_PARTS },
+  { key: "brand", label: "ブランド",                       options: BRANDS },
+  { key: "main",  label: "ギアの効果（メインギアパワー）", options: ABILITIES },
+];
+const GEAR_OPTIONS = { parts: GEAR_PARTS, brands: BRANDS, abilities: ABILITIES };
 
-// 一覧（?sort=brand / main で並べ替え）
+// 一覧（?sort=brand / main で並べ替え，?part=部位 で絞り込み）
 app.get("/gear", (req, res) => {
-  let sort = req.query.sort;
-  if( !( sort in GEAR_SORT ) ) sort = "";
-  const list = sortList( gear, sort, GEAR_SORT[sort] );
-  res.render('gear', { list: list, sort: sort });
+  const sort = checkSort( req.query.sort, GEAR_SORT );
+  const part = checkFilter( req.query.part, GEAR_PARTS );
+  let list = sortList( gear, sort, GEAR_SORT[sort] );
+  if( part != "" ) list = list.filter( (item) => item.row.part == part );
+  res.render('gear', { list: list, sort: sort, part: part, parts: GEAR_PARTS, total: gear.length });
 });
 
 // Create（新規登録フォーム）
 app.get("/gear/create", (req, res) => {
-  res.render('gear_new', { parts: GEAR_PARTS, brands: BRANDS, abilities: ABILITIES });
+  res.render('gear_new', { data: {}, errors: [], ...GEAR_OPTIONS });
 });
 
 // Read（詳細）
 app.get("/gear/:number", (req, res) => {
   const number = checkNumber( req.params.number, gear );
   if( number < 0 ) return notFound( res, "/gear", "ギア" );
-  res.render('gear_detail', { id: number, data: gear[ number ] });
+  res.render('gear_detail', { id: number, data: gear[ number ], ...neighbors( number, gear ) });
 });
 
 // Delete（削除）
@@ -264,12 +337,16 @@ app.get("/gear/delete/:number", (req, res) => {
 
 // Create（新規登録の処理）
 app.post("/gear", (req, res) => {
+  const check = validate( req.body, GEAR_RULES );
+  if( check.errors.length > 0 ) {
+    return res.status(400).render('gear_new', { data: check.data, errors: check.errors, ...GEAR_OPTIONS });
+  }
   gear.push( {
     id: newId( gear ),
-    name: req.body.name,
-    part: req.body.part,
-    brand: req.body.brand,
-    main: req.body.main,
+    name: check.data.name,
+    part: check.data.part,
+    brand: check.data.brand,
+    main: check.data.main,
   } );
   res.redirect('/gear');
 });
@@ -278,40 +355,57 @@ app.post("/gear", (req, res) => {
 app.get("/gear/edit/:number", (req, res) => {
   const number = checkNumber( req.params.number, gear );
   if( number < 0 ) return notFound( res, "/gear", "ギア" );
-  res.render('gear_edit', { id: number, data: gear[ number ],
-    parts: GEAR_PARTS, brands: BRANDS, abilities: ABILITIES });
+  res.render('gear_edit', { id: number, name: gear[ number ].name, data: gear[ number ],
+    errors: [], ...GEAR_OPTIONS });
 });
 
 // Update（更新の処理）
 app.post("/gear/update/:number", (req, res) => {
   const number = checkNumber( req.params.number, gear );
   if( number < 0 ) return notFound( res, "/gear", "ギア" );
-  gear[ number ].name = req.body.name;
-  gear[ number ].part = req.body.part;
-  gear[ number ].brand = req.body.brand;
-  gear[ number ].main = req.body.main;
+  const check = validate( req.body, GEAR_RULES );
+  if( check.errors.length > 0 ) {
+    return res.status(400).render('gear_edit', { id: number, name: gear[ number ].name, data: check.data,
+      errors: check.errors, ...GEAR_OPTIONS });
+  }
+  gear[ number ].name = check.data.name;
+  gear[ number ].part = check.data.part;
+  gear[ number ].brand = check.data.brand;
+  gear[ number ].main = check.data.main;
   res.redirect('/gear/' + number);
 });
 
 // ============================================================
 // 3. ステージ参照システム
 // ============================================================
-// 一覧
+const STAGE_SORT = { origin: ORIGINS };
+const STAGE_RULES = [
+  { key: "name",    label: "ステージ名",                   required: true,  max: 30 },
+  { key: "origin",  label: "初登場作品",                   options: ORIGINS },
+  { key: "added",   label: "スプラトゥーン3への追加時期", required: true,  max: 20 },
+  { key: "feature", label: "特徴",                         required: false, max: 100 },
+];
+const STAGE_OPTIONS = { origins: ORIGINS };
+
+// 一覧（?sort=origin で並べ替え，?origin=初登場作品 で絞り込み）
 app.get("/stage", (req, res) => {
-  const list = sortList( stage, "", null );
-  res.render('stage', { list: list });
+  const sort = checkSort( req.query.sort, STAGE_SORT );
+  const origin = checkFilter( req.query.origin, ORIGINS );
+  let list = sortList( stage, sort, STAGE_SORT[sort] );
+  if( origin != "" ) list = list.filter( (item) => item.row.origin == origin );
+  res.render('stage', { list: list, sort: sort, origin: origin, origins: ORIGINS, total: stage.length });
 });
 
 // Create（新規登録フォーム）
 app.get("/stage/create", (req, res) => {
-  res.render('stage_new', { origins: ORIGINS });
+  res.render('stage_new', { data: {}, errors: [], ...STAGE_OPTIONS });
 });
 
 // Read（詳細）
 app.get("/stage/:number", (req, res) => {
   const number = checkNumber( req.params.number, stage );
   if( number < 0 ) return notFound( res, "/stage", "ステージ" );
-  res.render('stage_detail', { id: number, data: stage[ number ] });
+  res.render('stage_detail', { id: number, data: stage[ number ], ...neighbors( number, stage ) });
 });
 
 // Delete（削除）
@@ -324,12 +418,16 @@ app.get("/stage/delete/:number", (req, res) => {
 
 // Create（新規登録の処理）
 app.post("/stage", (req, res) => {
+  const check = validate( req.body, STAGE_RULES );
+  if( check.errors.length > 0 ) {
+    return res.status(400).render('stage_new', { data: check.data, errors: check.errors, ...STAGE_OPTIONS });
+  }
   stage.push( {
     id: newId( stage ),
-    name: req.body.name,
-    origin: req.body.origin,
-    added: req.body.added,
-    feature: req.body.feature,
+    name: check.data.name,
+    origin: check.data.origin,
+    added: check.data.added,
+    feature: check.data.feature,
   } );
   res.redirect('/stage');
 });
@@ -338,17 +436,23 @@ app.post("/stage", (req, res) => {
 app.get("/stage/edit/:number", (req, res) => {
   const number = checkNumber( req.params.number, stage );
   if( number < 0 ) return notFound( res, "/stage", "ステージ" );
-  res.render('stage_edit', { id: number, data: stage[ number ], origins: ORIGINS });
+  res.render('stage_edit', { id: number, name: stage[ number ].name, data: stage[ number ],
+    errors: [], ...STAGE_OPTIONS });
 });
 
 // Update（更新の処理）
 app.post("/stage/update/:number", (req, res) => {
   const number = checkNumber( req.params.number, stage );
   if( number < 0 ) return notFound( res, "/stage", "ステージ" );
-  stage[ number ].name = req.body.name;
-  stage[ number ].origin = req.body.origin;
-  stage[ number ].added = req.body.added;
-  stage[ number ].feature = req.body.feature;
+  const check = validate( req.body, STAGE_RULES );
+  if( check.errors.length > 0 ) {
+    return res.status(400).render('stage_edit', { id: number, name: stage[ number ].name, data: check.data,
+      errors: check.errors, ...STAGE_OPTIONS });
+  }
+  stage[ number ].name = check.data.name;
+  stage[ number ].origin = check.data.origin;
+  stage[ number ].added = check.data.added;
+  stage[ number ].feature = check.data.feature;
   res.redirect('/stage/' + number);
 });
 
