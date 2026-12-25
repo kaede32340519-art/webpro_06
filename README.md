@@ -28,7 +28,7 @@ $ node splatoon.js      （または npm start）
 
 ### 仕様書
 
-- [仕様書（利用者向け・管理者向け・開発者向け）](docs/report.md)
+- 仕様書（利用者向け・管理者向け・開発者向け）：[PDF](docs/report.pdf)（TeXのソース：[docs/report.tex](docs/report.tex)，Markdown版：[docs/report.md](docs/report.md)）
 - [開発者用仕様書（仮）](spec.md)
 - [作業のタスクリスト](tasks.md)
 

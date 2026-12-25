@@ -4,7 +4,7 @@
 - 所属：情報変革科学部 情報工学科
 - 学籍番号：26G1118
 - 氏名：三部楓侑
-- 作成日：2026年11月（2026年12月 更新）
+- 作成日：2026年11月（2026年12月25日 更新）
 
 ## 目次
 
@@ -140,7 +140,7 @@ Webブラウザで `http://localhost:8080/` を開くと，トップページ（
 
 ### 3.1 動作環境
 
-- Node.js（動作確認：v22）
+- Node.js（動作確認：v22，v26）
 - npmパッケージ：express（v4），ejs（v3）（`package.json` に記載）
 - Webブラウザ（Chrome，Safari，Firefox など）
 
@@ -162,7 +162,7 @@ Example app listening on port 8080!
 - 起動したら `http://localhost:8080/` で使える．
 - 停止するときは，ターミナルで Ctrl+C を押す．
 - ポート8080を別のプログラムが使っていると起動できない．そのプログラムを止めてから起動する．
-- ポート番号を変えたいときは，`splatoon.js` の最終行 `app.listen(8080, ...)` の数字を変える．
+- ポート番号は，環境変数 `PORT` があればその番号，なければ8080を使う（`const port = process.env.PORT || 8080;`）．別の番号で起動したいときは `PORT=3000 node splatoon.js` のように起動する．Render などのサービスで公開するときも，サービスが `PORT` を指定するので，プログラムを変えずに動く．
 
 ### 3.4 提供するURL
 
@@ -214,7 +214,7 @@ Example app listening on port 8080!
 | 症状 | 原因と対処 |
 |---|---|
 | `Error: Cannot find module 'express'` と表示される | `npm install` をしていない．実行してから起動する． |
-| `EADDRINUSE` と表示される | ポート8080が使われている．ほかのサーバを止める． |
+| `EADDRINUSE` と表示される | ポート8080が使われている．ほかのサーバを止めるか，`PORT=3000 node splatoon.js` のように別の番号で起動する． |
 | データがおかしくなった | サーバを再起動すると初期データに戻る． |
 | `npm start` で別のアプリが起動する | `package.json` の `"start"` が `node splatoon.js` になっているか確認する． |
 
@@ -236,7 +236,9 @@ Example app listening on port 8080!
 
 #### 4.1.1 リソース名とページ遷移の統一
 
-3つのシステムで違うのは，リソース名（`/weapon`，`/gear`，`/stage`）の部分だけである．それより後ろのURLの形，HTTPメソッド，ページ遷移はすべて同じにした（3.4節の表）．
+3つのシステムで違うのは，リソース名（`/weapon`，`/gear`，`/stage`）の部分だけである．それより後ろのURLの形，HTTPメソッド，ページ遷移はすべて同じにした（3.4節の表）．一覧の並べ替え・絞り込み，詳細の「前へ」「次へ」，入力チェックも，3つとも同じ操作で使える．そのため，補足1でいう「統一できなかった点」はない．
+
+ただし，並べ替えと絞り込みに使う**項目**はシステムごとに違う（ブキ：武器種・サブ・スペシャル，ギア：ブランド・ギアの効果と部位，ステージ：初登場作品）．これは扱うデータの項目が違うためで，URLの形（`?sort=項目名`，`?項目名=値`）と画面での操作は同じである．
 
 授業の keiyo2 と同じく，一覧・詳細・新規登録・編集の各ページはGETで表示する．データを変える新規登録処理と更新処理はPOSTで受け取る．POSTのリクエストボディを `req.body` で受け取るために，`app.use(express.urlencoded({ extended: true }))` を設定している．
 
@@ -576,7 +578,6 @@ flowchart LR
 - のんびりまる「【スプラトゥーン3】武器一覧・略称まとめ」 https://nonbirimaru.net/splatoon3_weapon/
 - ファミ通.com「『スプラトゥーン3』新ブキ30種の詳細」 https://www.famitsu.com/article/202506/44553
 - stat.ink「ステージ一覧（API）」 https://stat.ink/api/v3/stage （ステージの並び順に使ったゲーム内のステージ番号）
-
 - アルテマ「【スプラトゥーン3】武器(ブキ)一覧」 https://altema.jp/splatoon3/bukilist
 - Game8「【スプラトゥーン3】頭(アタマ)の一覧」「服(フク)の一覧」「靴(クツ)の一覧」 https://game8.jp/splatoon3/480326 ほか
 - スプラトゥーン3 攻略&検証 Wiki「ステージ」 https://wikiwiki.jp/splatoon3mix/

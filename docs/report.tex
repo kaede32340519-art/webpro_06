@@ -1,0 +1,912 @@
+\documentclass[a4paper,11pt]{ltjsarticle}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{calc}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{geometry}
+\geometry{margin=25mm}
+\usepackage{etoolbox}\AtBeginEnvironment{longtable}{\small}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\def\LTcaptype{none}
+\setlength{\LTpre}{6pt}\setlength{\LTpost}{6pt}
+\renewcommand{\arraystretch}{1.15}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+}
+\renewcommand{\lstlistingname}{リスト}
+
+% ページ遷移図（#1: リソース名）
+% 実線：通常の遷移，点線：入力エラーでフォームを表示し直す
+\newcommand{\transition}[1]{%
+\begin{center}
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  page/.style={draw, rounded corners, align=center, minimum width=38mm, minimum height=11mm, font=\small},
+  proc/.style={draw, trapezium, trapezium left angle=75, trapezium right angle=105, align=center, minimum height=11mm, font=\small},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt}, >={Stealth}]
+  \node[page] (list)   at (0,0)      {一覧表示\\\texttt{GET /#1}};
+  \node[page] (detail) at (6.4,0)    {詳細表示\\\texttt{GET /#1/:number}};
+  \node[proc] (delete) at (13.4,0)   {削除処理\\\texttt{GET /#1/delete/:number}};
+  \node[page] (create) at (0,-2.8)   {新規登録フォーム\\\texttt{GET /#1/create}};
+  \node[proc] (add)    at (0,-5.6)   {新規登録処理\\\texttt{POST /#1}};
+  \node[page] (edit)   at (6.4,-2.8) {編集フォーム\\\texttt{GET /#1/edit/:number}};
+  \node[proc] (update) at (6.4,-5.6) {更新処理\\\texttt{POST /#1/update/:number}};
+  % 一覧
+  \draw[->] ([xshift=3mm]list.north west) .. controls +(-2mm,10mm) and +(2mm,10mm) .. node[above, lab]{並べ替え・絞り込み} ([xshift=1mm]list.north);
+  \draw[->] (list) -- node[above, lab]{名前をクリック} (detail);
+  \draw[->] (list) -- node[right, lab]{追加} (create);
+  % 新規登録
+  \draw[->] ([xshift=-4mm]create.south) -- node[left, lab]{登録} ([xshift=-4mm]add.north);
+  \draw[->, dashed] ([xshift=4mm]add.north) -- node[right, lab]{入力エラー} ([xshift=4mm]create.south);
+  \draw[->] (add.west) -- ++(-8mm,0) |- node[pos=0.25, left, lab]{リダイレクト} (list.west);
+  % 詳細・編集
+  \draw[->] (detail.north west) ++(4mm,0) .. controls +(-2mm,10mm) and +(2mm,10mm) .. node[above, lab]{前へ・次へ} ([xshift=-4mm]detail.north east);
+  \draw[->] (detail) -- node[right, lab]{編集} (edit);
+  \draw[->] ([xshift=-4mm]edit.south) -- node[left, lab]{更新} ([xshift=-4mm]update.north);
+  \draw[->, dashed] ([xshift=4mm]update.north) -- node[right, lab]{入力エラー} ([xshift=4mm]edit.south);
+  \draw[->] (update.east) -- ++(12mm,0) |- node[pos=0.25, right, lab]{リダイレクト} ([yshift=-3mm]detail.east);
+  % 削除
+  \draw[->] ([yshift=3mm]detail.east) -- node[above, lab]{削除（確認後）} ([yshift=3mm]delete.west);
+  \draw[->] (delete.north) -- ++(0,17mm) -| node[pos=0.25, above, lab]{リダイレクト} ([xshift=-5mm]list.north east);
+\end{tikzpicture}}
+\end{center}}
+
+\title{Webプログラミング レポート\\基本的なデータ表示のWebアプリ開発\\スプラトゥーン3 データ参照システム 仕様書}
+\author{情報変革科学部 情報工学科\quad 学籍番号：26G1118\quad 氏名：三部楓侑}
+\date{2026年11月（2026年12月25日 更新）}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+\section{はじめに}
+
+このレポートでは，授業で作った京葉線データベースアプリ（keiyo2）と同じく，一覧表示をベースとしたWebアプリケーションを3つ開発した．どれもゲーム『スプラトゥーン3』のデータを参照するシステムである．
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{ブキ参照システム}：ブキ（武器）ごとに武器種，サブウェポン，スペシャルウェポンを参照する．武器種・サブ・スペシャルで並べ替えられ，武器種で絞り込める．
+\item
+  \textbf{ギア参照システム}：ギア（装備）ごとに部位，ブランド，ギアの効果（メインギアパワー）を参照する．ブランド・ギアの効果で並べ替えられ，部位で絞り込める．
+\item
+  \textbf{ステージ参照システム}：バトルステージごとに初登場作品，スプラトゥーン3への追加時期，特徴を参照する．初登場作品で並べ替え・絞り込みができる．
+\end{enumerate}
+
+3つのシステムは1つのサーバプログラム（\texttt{splatoon.\allowbreak{}js}）で動く．REST APIによる統一した操作で，データの一覧表示・詳細表示・追加・削除・変更ができる．さらに3つとも，一覧の並べ替え・絞り込み，詳細ページの「前へ」「次へ」，入力内容のチェックを同じ操作で使える．データはプログラム内の変数（配列）に記録する．
+
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+項目 & 内容 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+ソースコード & https://github.com/kaede32340519-art/webpro\_06 \\
+サーバプログラム & \texttt{splatoon.\allowbreak{}js}（先頭に \texttt{"use strict";} を記述） \\
+\end{longtable}
+
+この仕様書は，利用者向け（第2節），管理者向け（第3節），開発者向け（第4節）の3部構成である．
+
+\begin{itemize}
+\tightlist
+\item
+  利用者向け：代表としてブキ参照システムについて書く
+\item
+  管理者向け：3つのシステムを1つのシステムとしてまとめて書く
+\item
+  開発者向け：システムごとに書く
+\end{itemize}
+
+\section{利用者向け仕様書（ブキ参照システム）}
+
+\subsection{このシステムでできること}
+
+スプラトゥーン3のブキについて，次のことができる．
+
+\begin{itemize}
+\tightlist
+\item
+  ブキの一覧を見る．武器種・サブウェポン・スペシャルウェポンの順に並べ替える．武器種で絞り込む．
+\item
+  ブキの詳細（武器種・サブ・スペシャル）を見る．「前へ」「次へ」で隣のブキに移る．
+\item
+  新しいブキを登録する．登録済みのブキの内容を変更する．ブキを削除する．
+\end{itemize}
+
+ギア参照システムとステージ参照システムも，画面の名前が変わるだけで，同じ手順で使える．
+
+\subsection{使い始め方}
+
+Webブラウザで \texttt{http:/\allowbreak{}/\allowbreak{}localhost:8080/\allowbreak{}} を開くと，トップページ（図1）が表示される．「ブキ参照システム」をクリックすると，ブキ一覧が表示される．どの画面でも，上のメニューから「トップ」「ブキ」「ギア」「ステージ」に移動できる．
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{img/top.png}
+\caption{トップページ}
+\end{figure}
+
+\subsection{ブキの一覧を見る・並べ替える}
+
+ブキ一覧（図2）には，登録されているすべてのブキが表示される．
+
+「並べ替え：」の右にある「武器種」「サブ」「スペシャル」をクリックすると，その項目の順に並べ替わる（図3）．表の見出しをクリックしても同じように並べ替わる．並び順は次の通りである．
+
+\begin{itemize}
+\tightlist
+\item
+  武器種：シューター，ローラー，チャージャー\ldots の順
+\item
+  サブ・スペシャル：ゲーム内の一覧に近い順
+\item
+  同じ値どうしはID順
+\end{itemize}
+
+今どの項目で並べ替えているかは，太字で表示される．「ID順」をクリックすると元の順番に戻る．
+
+一覧の上の「武器種で絞り込み：」のプルダウンで武器種を選び，「絞り込み」を押すと，その武器種のブキだけが表示される．一覧の下には「全171件中 37件を表示（武器種：シューター）」のように件数が表示される．絞り込んだまま並べ替えることもできる．「すべて」を選んで「絞り込み」を押すと，すべてのブキの表示に戻る．
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{img/weapon.png}
+\caption{ブキ一覧（ID順）}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{img/weapon_sort.png}
+\caption{スペシャルで並べ替えたブキ一覧}
+\end{figure}
+
+\subsection{ブキの詳細を見る}
+
+一覧のブキ名をクリックすると，そのブキの詳細（図4）が表示される．
+
+表の下の「← 前へ」「次へ →」をクリックすると，ID順で1つ前・1つ後のブキの詳細に移る．最初のブキには「前へ」，最後のブキには「次へ」は表示されない．
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\linewidth]{img/weapon_detail.png}
+\caption{ブキの詳細}
+\end{figure}
+
+\subsection{ブキを登録する}
+
+一覧の下の「追加」をクリックすると，新規登録の画面（図5）が表示される．
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  ブキ名を入力する（必ず入力すること）．
+\item
+  武器種・サブウェポン・スペシャルウェポンをプルダウンから選ぶ．
+\item
+  「登録」を押す．
+\end{enumerate}
+
+一覧に追加され，IDは自動で付けられる．
+
+ブキ名が空欄のときや30文字より長いときは登録されず，赤い枠でエラーメッセージ（例：「ブキ名を入力してください」）が表示される．入力した内容は残っているので，直してからもう一度「登録」を押す．
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.50\linewidth]{img/weapon_new.png}
+\caption{ブキの新規登録}
+\end{figure}
+
+\subsection{ブキの内容を変更する}
+
+詳細画面の「編集」をクリックすると，今の内容が入った編集画面（図6）が表示される．内容を変更して「更新」を押すと，変更後の詳細画面に戻る．入力に問題があるときは，登録と同じくエラーメッセージが表示され，内容は変更されない．
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.50\linewidth]{img/weapon_edit.png}
+\caption{ブキの編集}
+\end{figure}
+
+\subsection{ブキを削除する}
+
+詳細画面の「削除」をクリックすると，確認のメッセージが表示される．「OK」を押すと削除され，一覧に戻る．\textbf{削除したブキは元に戻せないので注意すること．}
+
+\subsection{注意}
+
+\begin{itemize}
+\tightlist
+\item
+  登録・変更・削除した内容は，サーバを再起動すると最初の状態に戻る．
+\item
+  存在しないブキのURLを開くと「指定されたデータは存在しません」と表示される（図7）．「ブキ一覧に戻る」から一覧に戻ること．
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.60\linewidth]{img/error.png}
+\caption{存在しないデータを開いたとき}
+\end{figure}
+
+\section{管理者向け仕様書}
+
+3つのシステムは1つのサーバプログラムで動くため，管理者からは1つのシステムとして扱える．
+
+\subsection{動作環境}
+
+\begin{itemize}
+\tightlist
+\item
+  Node.js（動作確認：v22，v26）
+\item
+  npmパッケージ：express（v4），ejs（v3）（\texttt{package.\allowbreak{}json} に記載）
+\item
+  Webブラウザ（Chrome，Safari，Firefox など）
+\end{itemize}
+
+\subsection{インストール}
+
+\begin{lstlisting}
+$ git clone https://github.com/kaede32340519-art/webpro_06.git
+$ cd webpro_06
+$ npm install
+\end{lstlisting}
+
+\subsection{起動と停止}
+
+\begin{lstlisting}
+$ node splatoon.js
+Example app listening on port 8080!
+\end{lstlisting}
+
+\begin{itemize}
+\tightlist
+\item
+  起動したら \texttt{http:/\allowbreak{}/\allowbreak{}localhost:8080/\allowbreak{}} で使える．
+\item
+  停止するときは，ターミナルで Ctrl+C を押す．
+\item
+  ポート8080を別のプログラムが使っていると起動できない．そのプログラムを止めてから起動する．
+\item
+  ポート番号は，環境変数 \texttt{PORT} があればその番号，なければ8080を使う（\texttt{const port = process.\allowbreak{}env.\allowbreak{}PORT || 8080;}）．別の番号で起動したいときは \texttt{PORT=3000 node splatoon.\allowbreak{}js} のように起動する．Render などのサービスで公開するときも，サービスが \texttt{PORT} を指定するので，プログラムを変えずに動く．
+\end{itemize}
+
+\subsection{提供するURL}
+
+\texttt{XXX} には weapon，gear，stage のどれかが入る．\texttt{:number} は一覧での並び（0から始まる配列の番号）である．
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+メソッド
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+リソース名
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+機能
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GET & \texttt{/\allowbreak{}} & トップページ \\
+GET & \texttt{/\allowbreak{}XXX} & 一覧表示（\texttt{?sort=} で並べ替え，\texttt{?type=} \texttt{?part=} \texttt{?origin=} で絞り込み） \\
+GET & \texttt{/\allowbreak{}XXX/\allowbreak{}create} & 新規登録フォーム \\
+POST & \texttt{/\allowbreak{}XXX} & 新規登録処理 \\
+GET & \texttt{/\allowbreak{}XXX/\allowbreak{}:number} & 詳細表示 \\
+GET & \texttt{/\allowbreak{}XXX/\allowbreak{}edit/\allowbreak{}:number} & 編集フォーム \\
+POST & \texttt{/\allowbreak{}XXX/\allowbreak{}update/\allowbreak{}:number} & 更新処理 \\
+GET & \texttt{/\allowbreak{}XXX/\allowbreak{}delete/\allowbreak{}:number} & 削除処理 \\
+\end{longtable}
+
+\subsection{データの管理}
+
+\begin{itemize}
+\tightlist
+\item
+  データは \texttt{splatoon.\allowbreak{}js} の中の配列 \texttt{weapon}，\texttt{gear}，\texttt{stage} に記録している．データベースは使っていない．そのため，\textbf{サーバを止めたり再起動したりすると，利用者が登録・変更・削除した内容はすべて初期データに戻る}．
+\item
+  初期データを変えるときは，これらの配列を直接書き換えてから，サーバを再起動する．
+\item
+  登録フォームのプルダウンの選択肢は，\texttt{splatoon.\allowbreak{}js} の最初のほうにある配列で管理している（下の表）．ゲームのアップデートで新しいサブ・スペシャル・ギアパワーなどが増えたら，この配列に追加する．配列の順番が，そのまま並べ替えの順番になる．
+\end{itemize}
+
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+配列 & 内容 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{WEAPON\_TYPES} & 武器種（11種） \\
+\texttt{SUBS} & サブウェポン（14種） \\
+\texttt{SPECIALS} & スペシャルウェポン（19種） \\
+\texttt{GEAR\_PARTS} & ギアの部位（アタマ・フク・クツ） \\
+\texttt{BRANDS} & ブランド（20種） \\
+\texttt{ABILITIES} & メインギアパワー（26種） \\
+\texttt{ORIGINS} & ステージの初登場作品（3作品） \\
+\end{longtable}
+
+\subsection{ファイル構成}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+ファイル
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+内容
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{splatoon.\allowbreak{}js} & サーバプログラム（3システム共通） \\
+\texttt{public/\allowbreak{}splatoon.\allowbreak{}css} & 共通のスタイルシート \\
+\texttt{views/\allowbreak{}sp\_top.\allowbreak{}ejs} & トップページ \\
+\texttt{views/\allowbreak{}sp\_menu.\allowbreak{}ejs} & 全ページ共通のメニュー \\
+\texttt{views/\allowbreak{}sp\_error.\allowbreak{}ejs} & 存在しないデータを開いたときのページ \\
+\texttt{views/\allowbreak{}sp\_errors.\allowbreak{}ejs} & 入力エラーのメッセージ（新規登録・編集で共通） \\
+\texttt{views/\allowbreak{}weapon*.\allowbreak{}ejs} & ブキ参照システムのページ（5ファイル） \\
+\texttt{views/\allowbreak{}gear*.\allowbreak{}ejs} & ギア参照システムのページ（5ファイル） \\
+\texttt{views/\allowbreak{}stage*.\allowbreak{}ejs} & ステージ参照システムのページ（5ファイル） \\
+\end{longtable}
+
+\subsection{トラブルのときは}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+症状
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+原因と対処
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{Error: Cannot find module 'express'} と表示される & \texttt{npm install} をしていない．実行してから起動する． \\
+\texttt{EADDRINUSE} と表示される & ポート8080が使われている．ほかのサーバを止めるか，\texttt{PORT=3000 node splatoon.\allowbreak{}js} のように別の番号で起動する． \\
+データがおかしくなった & サーバを再起動すると初期データに戻る． \\
+\texttt{npm start} で別のアプリが起動する & \texttt{package.\allowbreak{}json} の \texttt{"start"} が \texttt{node splatoon.\allowbreak{}js} になっているか確認する． \\
+\end{longtable}
+
+\subsection{分かっている不具合・制限}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+内容
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+説明
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+サーバを止めるとデータが消える & データを変数に記録しているため，登録・変更・削除した内容は再起動で初期データに戻る． \\
+削除すると番号がずれる & URLの \texttt{:number} は配列の番号なので，削除するとそれより後ろのデータの番号が1つずつ前にずれる．ブックマークした詳細ページのURLが，別のデータを指すことがある． \\
+削除がGETである & 授業の keiyo2 に合わせて削除をGETにしている．確認ダイアログはブラウザ上で出るだけなので，削除のURLを直接開くと確認なしで削除される． \\
+同時に使うと番号がずれる & 複数の人が同時に使っていて，ほかの人が削除すると，自分が開いている編集画面の番号が別のデータを指すことがある． \\
+同じ名前を登録できる & 名前の重複はチェックしていない． \\
+\end{longtable}
+
+\section{開発者向け仕様書}
+
+\subsection{共通の設計}
+
+\subsubsection{リソース名とページ遷移の統一}
+
+3つのシステムで違うのは，リソース名（\texttt{/\allowbreak{}weapon}，\texttt{/\allowbreak{}gear}，\texttt{/\allowbreak{}stage}）の部分だけである．それより後ろのURLの形，HTTPメソッド，ページ遷移はすべて同じにした（3.4節の表）．一覧の並べ替え・絞り込み，詳細の「前へ」「次へ」，入力チェックも，3つとも同じ操作で使える．そのため，補足1でいう「統一できなかった点」はない．
+
+ただし，並べ替えと絞り込みに使う\textbf{項目}はシステムごとに違う（ブキ：武器種・サブ・スペシャル，ギア：ブランド・ギアの効果と部位，ステージ：初登場作品）．これは扱うデータの項目が違うためで，URLの形（\texttt{?sort=項目名}，\texttt{?項目名=値}）と画面での操作は同じである．
+
+授業の keiyo2 と同じく，一覧・詳細・新規登録・編集の各ページはGETで表示する．データを変える新規登録処理と更新処理はPOSTで受け取る．POSTのリクエストボディを \texttt{req.\allowbreak{}body} で受け取るために，\texttt{app.\allowbreak{}use(express.\allowbreak{}urlencoded(\{ extended: true \}))} を設定している．
+
+授業の keiyo2 から変えた点は次の通り．
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{新規登録フォームをEJSにした}
+  keiyo2 では \texttt{/\allowbreak{}keiyo2/\allowbreak{}create} から静的なHTMLにリダイレクトしていた．このシステムでは，プルダウンの選択肢をプログラム内の配列から作るため，\texttt{/\allowbreak{}XXX/\allowbreak{}create} でEJSのテンプレートを表示する．リソース名は keiyo2 と同じである．
+\item
+  \textbf{新規登録や更新のあとはリダイレクトする}
+  POSTの結果をそのまま表示すると，再読み込みしたときに同じデータが二重に登録されてしまう．そこで，新規登録処理のあとは一覧へ，更新処理のあとは詳細へリダイレクトする．
+\item
+  \textbf{番号をチェックする}
+  \texttt{:number} が数字でないときや，配列の範囲外のときは，404のエラーページを表示する（関数 \texttt{checkNumber}）．
+\item
+  \textbf{入力をサーバ側でもチェックする}
+  フォームの \texttt{required} はブラウザでのチェックなので，curl などで直接POSTすると空のデータが登録できてしまう．そこでサーバ側でもチェックする（関数 \texttt{validate}，4.1.5節）．
+\item
+  \textbf{IDの付け方を変えた}
+  keiyo2 の「件数+1」だと，削除したあとに登録するとIDが重なる．このシステムでは「今あるIDの最大値+1」とした（関数 \texttt{newId}）．
+\item
+  \textbf{編集フォームの送り先を変えた}
+  keiyo2 では \texttt{data.\allowbreak{}id - 1} を使っていた．しかし削除したあとはIDと配列の番号がずれるため，配列の番号 \texttt{id} を使う．
+\end{itemize}
+
+\subsubsection{共通の関数}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+関数
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+説明
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{checkNumber(number, data)} & URLの \texttt{:number} が配列の番号として正しければその数値を，正しくなければ -1 を返す． \\
+\texttt{notFound(res, back, title)} & ステータスコード404でエラーページを返す． \\
+\texttt{newId(data)} & 配列の中のIDの最大値+1を返す． \\
+\texttt{checkSort(sort, sortTable)} & \texttt{?sort=} の値が並べ替えに使える項目なら返し，そうでなければ \texttt{""}（ID順）を返す． \\
+\texttt{checkFilter(value, options)} & 絞り込みの値が選択肢の配列にあれば返し，なければ \texttt{""}（すべて表示）を返す． \\
+\texttt{sortList(data, key, order)} & 一覧表示用に並べ替えた配列を返す（4.1.3節）． \\
+\texttt{neighbors(number, data)} & 詳細ページの「前へ」「次へ」のリンク先の番号を返す（4.1.4節）． \\
+\texttt{validate(body, rules)} & 入力をチェックし，前後の空白を取った入力値とエラーメッセージを返す（4.1.5節）． \\
+\end{longtable}
+
+\subsubsection{並べ替えの仕組み}
+
+一覧のURLに \texttt{?sort=項目名} を付けると，\texttt{req.\allowbreak{}query.\allowbreak{}sort} で項目名を受け取り，その項目で並べ替えて表示する．
+
+並べ替えると，表示の順番と配列の順番が変わる．そのまま \texttt{/\allowbreak{}XXX/\allowbreak{}番号} のリンクを作ると，別のデータの詳細が開いてしまう．そこで \texttt{sortList} では，各データに元の配列の番号 \texttt{index} を付けてから並べ替える．テンプレートでは，リンクに \texttt{index} を使う．元の配列（\texttt{weapon} など）は並べ替えない．
+
+並び順は次のように決めた．
+
+\begin{itemize}
+\tightlist
+\item
+  選択肢の配列（\texttt{order}）が渡されたとき：その配列の中の位置の順
+\item
+  渡されないとき：\texttt{localeCompare} による五十音順
+\item
+  値が同じとき：ID順
+\item
+  許可していない項目名が指定されたとき：ID順で表示する（関数 \texttt{checkSort}）
+\end{itemize}
+
+\texttt{checkSort} では，項目名を \texttt{in} ではなく \texttt{hasOwnProperty} で調べる．\texttt{in} で調べると，\texttt{?sort=constructor} のようにすべてのオブジェクトが持っているプロパティ名が「ある」と判定され，サーバがエラーになるためである．
+
+\textbf{絞り込み}は，並べ替えたあとの配列から \texttt{filter} で条件に合うものだけを残す．条件はURLの \texttt{?type=}（ブキ），\texttt{?part=}（ギア），\texttt{?origin=}（ステージ）で受け取る．選択肢にない値は無視して，すべて表示する（関数 \texttt{checkFilter}）．絞り込みのフォームには，今の並べ替えの項目を \texttt{<input type="hidden">} で入れておき，並べ替えのリンクには今の絞り込みの条件を付ける．こうすると，並べ替えと絞り込みを組み合わせて使える．
+
+ギアパワーには「復活時間短縮」のように漢字を含むものがある．五十音順にすると，読みではなく文字コードの順になってしまう．そのため，ギアパワーはゲーム内の順番（配列 \texttt{ABILITIES}）で並べる．
+
+\begin{lstlisting}
+// sortList（抜粋）
+function sortList( data, key, order ) {
+  let list = [];
+  for( let i = 0; i < data.length; i++ ) {
+    list.push( { index: i, row: data[i] } );
+  }
+  if( key ) {
+    list.sort( (a, b) => {
+      let result;
+      if( order ) {
+        result = order.indexOf( a.row[key] ) - order.indexOf( b.row[key] );
+      } else {
+        result = String( a.row[key] ).localeCompare( String( b.row[key] ), 'ja' );
+      }
+      if( result == 0 ) result = a.row.id - b.row.id;
+      return result;
+    });
+  }
+  return list;
+}
+\end{lstlisting}
+
+\subsubsection{前へ・次へ}
+
+詳細ページには，配列で1つ前・1つ後のデータへのリンクを表示する．関数 \texttt{neighbors} が前と次の番号を返し（ないときは -1），テンプレートでは -1 でないときだけリンクを表示する．移動の順番は配列の順番（ID順）であり，一覧の並べ替えや絞り込みには関係しない．
+
+\subsubsection{入力チェック}
+
+新規登録処理と更新処理では，受け取ったデータを関数 \texttt{validate} でチェックしてから配列に入れる．チェックの内容は，システムごとにルールの配列（\texttt{WEAPON\_RULES}，\texttt{GEAR\_RULES}，\texttt{STAGE\_RULES}）で決める．
+
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+ルールの項目 & 意味 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{key} & チェックするパラメータ名 \\
+\texttt{label} & エラーメッセージに使う項目名 \\
+\texttt{required} & \texttt{true} なら空欄を許さない \\
+\texttt{max} & 最大の文字数 \\
+\texttt{options} & 選択肢の配列．この中にない値は許さない \\
+\end{longtable}
+
+入力値は前後の空白を取り除いてからチェックする（空白だけの名前は空欄と同じ扱い）．エラーがあるときは，ステータスコード400で新規登録（編集）フォームを表示し直す．このとき，入力した内容とエラーメッセージ（\texttt{sp\_errors.\allowbreak{}ejs}）を表示し，配列は変更しない．
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+システム
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+名前
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+その他
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+ブキ & 必須，30文字以内 & 武器種・サブ・スペシャルは選択肢から \\
+ギア & 必須，30文字以内 & 部位・ブランド・ギアの効果は選択肢から \\
+ステージ & 必須，30文字以内 & 初登場作品は選択肢から，追加時期は必須で20文字以内，特徴は100文字以内 \\
+\end{longtable}
+
+\subsubsection{テンプレートの構成}
+
+各システムのテンプレートは，同じ名前の付け方で5つずつ用意した．
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+テンプレート
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+使うページ
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{XXX.\allowbreak{}ejs} & 一覧 \\
+\texttt{XXX\_detail.\allowbreak{}ejs} & 詳細 \\
+\texttt{XXX\_new.\allowbreak{}ejs} & 新規登録フォーム \\
+\texttt{XXX\_edit.\allowbreak{}ejs} & 編集フォーム \\
+\texttt{XXX\_form.\allowbreak{}ejs} & 新規登録と編集で共通の入力欄（\texttt{include} で読み込む） \\
+\end{longtable}
+
+削除の確認ダイアログの文字列は \texttt{JSON.\allowbreak{}stringify} で作る．名前に \texttt{'} が入っていると，\texttt{confirm('…')} のJavaScriptが壊れて，確認なしで削除されてしまうためである．
+
+\subsection{ブキ参照システム}
+
+\subsubsection{データ構造}
+
+配列 \texttt{weapon} の各要素は，次のオブジェクトである．初期データは171件で，スプラトゥーン3のバトルで使えるすべてのブキ（160件）と，追加コンテンツ「サイド・オーダー」で手に入るオーダーシリーズのレプリカ（11件）を入れた．IDはゲーム内のブキの並び順に付け，オーダーシリーズは元になったブキ（例：オーダーシューター レプリカはスプラシューター）のすぐ後ろに置いた．
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+プロパティ
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+型
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+内容
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+例
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{id} & 数値 & ID（自動で付ける） & 11 \\
+\texttt{name} & 文字列 & ブキ名 & スプラシューター \\
+\texttt{type} & 文字列 & 武器種（\texttt{WEAPON\_TYPES} から選ぶ） & シューター \\
+\texttt{sub} & 文字列 & サブウェポン（\texttt{SUBS} から選ぶ） & キューバンボム \\
+\texttt{special} & 文字列 & スペシャルウェポン（\texttt{SPECIALS} から選ぶ） & ウルトラショット \\
+\end{longtable}
+
+\subsubsection{リソース名と機能}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+メソッド
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+リソース名
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+処理
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+表示（→はリダイレクト先）
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GET & \texttt{/\allowbreak{}weapon} & 一覧 & \texttt{weapon.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}weapon?sort=type} & 武器種で並べ替えた一覧 & \texttt{weapon.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}weapon?sort=sub} & サブで並べ替えた一覧 & \texttt{weapon.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}weapon?sort=special} & スペシャルで並べ替えた一覧 & \texttt{weapon.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}weapon?type=武器種} & 武器種で絞り込んだ一覧（\texttt{sort} と一緒に使える） & \texttt{weapon.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}weapon/\allowbreak{}create} & 新規登録フォーム & \texttt{weapon\_new.\allowbreak{}ejs} \\
+POST & \texttt{/\allowbreak{}weapon} & 新規登録 & → \texttt{/\allowbreak{}weapon}（入力エラーのときは \texttt{weapon\_new.\allowbreak{}ejs}） \\
+GET & \texttt{/\allowbreak{}weapon/\allowbreak{}:number} & 詳細 & \texttt{weapon\_detail.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}weapon/\allowbreak{}edit/\allowbreak{}:number} & 編集フォーム & \texttt{weapon\_edit.\allowbreak{}ejs} \\
+POST & \texttt{/\allowbreak{}weapon/\allowbreak{}update/\allowbreak{}:number} & 更新 & → \texttt{/\allowbreak{}weapon/\allowbreak{}:number}（入力エラーのときは \texttt{weapon\_edit.\allowbreak{}ejs}） \\
+GET & \texttt{/\allowbreak{}weapon/\allowbreak{}delete/\allowbreak{}:number} & 削除 & → \texttt{/\allowbreak{}weapon} \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  POSTで受け取るパラメータ：\texttt{name}，\texttt{type}，\texttt{sub}，\texttt{special}
+\item
+  並べ替えの項目と順番は，オブジェクト \texttt{WEAPON\_SORT} で決めている（\texttt{type} → \texttt{WEAPON\_TYPES}，\texttt{sub} → \texttt{SUBS}，\texttt{special} → \texttt{SPECIALS}）．
+\item
+  入力チェックのルールは \texttt{WEAPON\_RULES} で決めている．
+\end{itemize}
+
+\needspace{0.5\textheight}
+
+\subsubsection{ページ遷移図}
+
+四角はページ，平行四辺形は処理だけをしてリダイレクトするURLを表す．点線は，入力エラーのときにフォームを表示し直す流れを表す．
+
+\transition{weapon}
+
+\subsection{ギア参照システム}
+
+\subsubsection{データ構造}
+
+配列 \texttt{gear} の各要素は，次のオブジェクトである．初期データは19件．
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+プロパティ
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+型
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+内容
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+例
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{id} & 数値 & ID（自動で付ける） & 5 \\
+\texttt{name} & 文字列 & ギア名 & ヤコバイザー \\
+\texttt{part} & 文字列 & 部位（\texttt{GEAR\_PARTS} から選ぶ） & アタマ \\
+\texttt{brand} & 文字列 & ブランド（\texttt{BRANDS} から選ぶ） & ヤコ \\
+\texttt{main} & 文字列 & ギアの効果（\texttt{ABILITIES} から選ぶ） & スーパージャンプ時間短縮 \\
+\end{longtable}
+
+\subsubsection{リソース名と機能}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+メソッド
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+リソース名
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+処理
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+表示（→はリダイレクト先）
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GET & \texttt{/\allowbreak{}gear} & 一覧 & \texttt{gear.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}gear?sort=brand} & ブランドで並べ替えた一覧 & \texttt{gear.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}gear?sort=main} & ギアの効果で並べ替えた一覧 & \texttt{gear.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}gear?part=部位} & 部位で絞り込んだ一覧（\texttt{sort} と一緒に使える） & \texttt{gear.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}gear/\allowbreak{}create} & 新規登録フォーム & \texttt{gear\_new.\allowbreak{}ejs} \\
+POST & \texttt{/\allowbreak{}gear} & 新規登録 & → \texttt{/\allowbreak{}gear}（入力エラーのときは \texttt{gear\_new.\allowbreak{}ejs}） \\
+GET & \texttt{/\allowbreak{}gear/\allowbreak{}:number} & 詳細 & \texttt{gear\_detail.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}gear/\allowbreak{}edit/\allowbreak{}:number} & 編集フォーム & \texttt{gear\_edit.\allowbreak{}ejs} \\
+POST & \texttt{/\allowbreak{}gear/\allowbreak{}update/\allowbreak{}:number} & 更新 & → \texttt{/\allowbreak{}gear/\allowbreak{}:number}（入力エラーのときは \texttt{gear\_edit.\allowbreak{}ejs}） \\
+GET & \texttt{/\allowbreak{}gear/\allowbreak{}delete/\allowbreak{}:number} & 削除 & → \texttt{/\allowbreak{}gear} \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  POSTで受け取るパラメータ：\texttt{name}，\texttt{part}，\texttt{brand}，\texttt{main}
+\item
+  並べ替えは \texttt{GEAR\_SORT} で決めている．ブランドは五十音順（\texttt{localeCompare}），ギアの効果は \texttt{ABILITIES} の順である（図8）．
+\item
+  入力チェックのルールは \texttt{GEAR\_RULES} で決めている．
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{img/gear_sort.png}
+\caption{ブランドで並べ替えたギア一覧}
+\end{figure}
+
+\needspace{0.5\textheight}
+
+\subsubsection{ページ遷移図}
+
+\transition{gear}
+
+\subsection{ステージ参照システム}
+
+\subsubsection{データ構造}
+
+配列 \texttt{stage} の各要素は，次のオブジェクトである．初期データは25件で，プライベートマッチで選べるすべてのバトルステージを入れた．IDは，ゲーム内のステージ番号の順（プライベートマッチのステージ選択と同じ並び）に付けた．グランドフェス限定の「グランドバンカラアリーナ」は，通常のバトルでは選べないため入れていない．
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+プロパティ
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+型
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+内容
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+例
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{id} & 数値 & ID（自動で付ける） & 7 \\
+\texttt{name} & 文字列 & ステージ名 & クサヤ温泉 \\
+\texttt{origin} & 文字列 & 初登場作品（\texttt{ORIGINS} から選ぶ） & スプラトゥーン3 \\
+\texttt{added} & 文字列 & スプラトゥーン3への追加時期 & シーズン2 \\
+\texttt{feature} & 文字列 & 特徴 & 温泉街。長い坂道での駆け引き \\
+\end{longtable}
+
+\subsubsection{リソース名と機能}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+メソッド
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+リソース名
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+処理
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+表示（→はリダイレクト先）
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GET & \texttt{/\allowbreak{}stage} & 一覧 & \texttt{stage.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}stage?sort=origin} & 初登場作品で並べ替えた一覧 & \texttt{stage.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}stage?origin=作品名} & 初登場作品で絞り込んだ一覧（\texttt{sort} と一緒に使える） & \texttt{stage.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}stage/\allowbreak{}create} & 新規登録フォーム & \texttt{stage\_new.\allowbreak{}ejs} \\
+POST & \texttt{/\allowbreak{}stage} & 新規登録 & → \texttt{/\allowbreak{}stage}（入力エラーのときは \texttt{stage\_new.\allowbreak{}ejs}） \\
+GET & \texttt{/\allowbreak{}stage/\allowbreak{}:number} & 詳細 & \texttt{stage\_detail.\allowbreak{}ejs} \\
+GET & \texttt{/\allowbreak{}stage/\allowbreak{}edit/\allowbreak{}:number} & 編集フォーム & \texttt{stage\_edit.\allowbreak{}ejs} \\
+POST & \texttt{/\allowbreak{}stage/\allowbreak{}update/\allowbreak{}:number} & 更新 & → \texttt{/\allowbreak{}stage/\allowbreak{}:number}（入力エラーのときは \texttt{stage\_edit.\allowbreak{}ejs}） \\
+GET & \texttt{/\allowbreak{}stage/\allowbreak{}delete/\allowbreak{}:number} & 削除 & → \texttt{/\allowbreak{}stage} \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  POSTで受け取るパラメータ：\texttt{name}，\texttt{origin}，\texttt{added}，\texttt{feature}
+\item
+  一覧には特徴を表示せず，詳細ページで表示する（図9）．
+\item
+  並べ替えの項目は \texttt{STAGE\_SORT} で決めている（\texttt{origin} → \texttt{ORIGINS} の順：スプラトゥーン3，スプラトゥーン，スプラトゥーン2）．
+\item
+  入力チェックのルールは \texttt{STAGE\_RULES} で決めている．
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.60\linewidth]{img/stage.png}
+\caption{ステージ一覧}
+\end{figure}
+
+\needspace{0.5\textheight}
+
+\subsubsection{ページ遷移図}
+
+\transition{stage}
+
+\section{授業で説明していない技術}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+技術
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+概要
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+採用理由
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+配列の \texttt{sort} と比較関数，\texttt{localeCompare} & \texttt{sort} は配列を並べ替えるメソッドで，2つの要素を比べる関数を渡すと好きな順番にできる．\texttt{localeCompare(相手, 'ja')} は日本語の文字列を辞書順で比べる． & 一覧を武器種・サブ・スペシャル・ブランド・ギアの効果で並べ替えるため． \\
+EJSの \texttt{include} & \texttt{<\%- include('ファイル名') \%>} で別のテンプレートを読み込む．読み込んだ側でも，\texttt{res.\allowbreak{}render} で渡した値が使える． & 新規登録と編集の入力欄を1つのテンプレート（\texttt{XXX\_form.\allowbreak{}ejs}）に，エラーメッセージの表示を \texttt{sp\_errors.\allowbreak{}ejs} にまとめるため． \\
+\texttt{<select>} と \texttt{<option selected>} & プルダウンで選択肢から選ばせるHTMLの部品．\texttt{selected} を付けた選択肢が，最初から選ばれた状態になる． & サブやスペシャルの名前を手で入力すると表記がばらつき，並べ替えが正しくできなくなるため．編集画面では今の値を選ばれた状態にする． \\
+JavaScriptの \texttt{confirm()} & 「OK」「キャンセル」を選ぶ確認ダイアログを出す．リンクの \texttt{onclick} で \texttt{false} を返すと，ページを移動しない． & スライドに「本来は削除の確認ページを表示する」とあったため．間違えて削除しないよう確認を入れた． \\
+\texttt{res.\allowbreak{}status(404)} & レスポンスのステータスコードを指定する． & 存在しないデータを開いたとき，「見つからない」ことをブラウザに正しく伝えるため． \\
+正規表現（\texttt{/\allowbreak{}\^{}[0-9]+\$/\allowbreak{}.\allowbreak{}test()}） & 文字列が決まった形に合うかを調べる．ここでは数字だけでできているかを調べる． & \texttt{:number} に数字以外が指定されたときに弾くため． \\
+配列の \texttt{filter}，\texttt{includes} & \texttt{filter} は条件に合う要素だけを残した新しい配列を作る．\texttt{includes} は配列にその値があるかを調べる． & 一覧の絞り込みと，入力値・絞り込みの値が選択肢にあるかのチェックに使うため． \\
+文字列の \texttt{trim} & 文字列の前後の空白を取り除く． & 空白だけの名前を空欄として扱うため． \\
+\texttt{Object.\allowbreak{}prototype.\allowbreak{}hasOwnProperty.\allowbreak{}call()} & オブジェクトがそのプロパティを自分で持っているかを調べる．\texttt{in} と違い，すべてのオブジェクトが持つ \texttt{constructor} などは含まない． & \texttt{?sort=constructor} などでサーバがエラーにならないようにするため． \\
+スプレッド構文（\texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}}） & \texttt{\{ id: 1, .\allowbreak{}.\allowbreak{}.\allowbreak{}OPTIONS \}} のように書くと，オブジェクトの中身を展開して別のオブジェクトに入れられる． & フォームのプルダウンの選択肢をまとめたオブジェクトを，何か所もの \texttt{res.\allowbreak{}render} で使い回すため． \\
+\texttt{encodeURIComponent} & 日本語や記号をURLに入れられる形（\%E3\%82\ldots）に変換する． & 並べ替えのリンクに，日本語の絞り込み条件を付けるため． \\
+\texttt{<input type="hidden">} & 画面には表示されないが，フォームと一緒に送られる値． & 絞り込みのときに，今の並べ替えの項目を一緒に送るため． \\
+\texttt{JSON.\allowbreak{}stringify} & 値をJSONの文字列に変換する．文字列なら \texttt{"} で囲み，中の記号を安全な形にする． & 名前に \texttt{'} が入っていても削除の確認ダイアログが壊れないようにするため． \\
+ステータスコード400 & 「リクエストの内容が正しくない」ことを表す． & 入力エラーのとき，ブラウザに正しく伝えるため． \\
+外部CSSファイル & \texttt{<link rel="stylesheet">} で，全ページ共通の見た目を1つのファイルにまとめる． & 表に罫線を付けて見やすくし，3システムの見た目をそろえるため． \\
+\end{longtable}
+
+\section*{参考にしたデータ}
+\addcontentsline{toc}{section}{参考にしたデータ}
+
+ブキ・ギア・ステージのデータは，次のWebサイトを参考にした（2026年11月27日・12月11日に閲覧）．
+
+\begin{itemize}
+\tightlist
+\item
+  のんびりまる「【スプラトゥーン3】武器一覧・略称まとめ」 https://nonbirimaru.net/splatoon3\_weapon/
+\item
+  ファミ通.com「『スプラトゥーン3』新ブキ30種の詳細」 https://www.famitsu.com/article/202506/44553
+\item
+  stat.ink「ステージ一覧（API）」 https://stat.ink/api/v3/stage （ステージの並び順に使ったゲーム内のステージ番号）
+\item
+  アルテマ「【スプラトゥーン3】武器(ブキ)一覧」 https://altema.jp/splatoon3/bukilist
+\item
+  Game8「【スプラトゥーン3】頭(アタマ)の一覧」「服(フク)の一覧」「靴(クツ)の一覧」 https://game8.jp/splatoon3/480326 ほか
+\item
+  スプラトゥーン3 攻略\&検証 Wiki「ステージ」 https://wikiwiki.jp/splatoon3mix/
+\item
+  ファミ通.com「スプラトゥーン3 ステージ紹介」 https://www.famitsu.com/news/202209/01273747.html
+\end{itemize}
+
+\end{document}
